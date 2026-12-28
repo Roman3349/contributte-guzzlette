@@ -6,6 +6,7 @@ use Contributte\Guzzlette\ClientFactory;
 use Contributte\Guzzlette\SnapshotStack;
 use GuzzleHttp\Client;
 use GuzzleHttp\MessageFormatter;
+use GuzzleHttp\MessageFormatterInterface;
 use Nette\DI\CompilerExtension;
 use Nette\DI\Definitions\ServiceDefinition;
 use Nette\DI\Definitions\Statement;
@@ -81,11 +82,15 @@ class GuzzleExtension extends CompilerExtension
 		}
 
 		if ($config->logger->formatter !== null) {
-			if (is_string($config->logger->formatter)) {
-				$factoryDef->addSetup('setFormatter', [new Statement(MessageFormatter::class, [$config->logger->formatter])]);
-			} else {
-				$factoryDef->addSetup('setFormatter', [$config->logger->formatter]);
+			$formatter = $config->logger->formatter;
+
+			if (is_string($formatter) && (!str_starts_with($formatter, '@') || str_contains($formatter, '::'))) {
+				$formatter = str_starts_with($formatter, '@') || is_a($formatter, MessageFormatterInterface::class, true)
+					? new Statement($formatter)
+					: new Statement(MessageFormatter::class, [$formatter]);
 			}
+
+			$factoryDef->addSetup('setFormatter', [$formatter]);
 		}
 
 		$factoryDef->addSetup('setLogLevel', [$config->logger->level]);

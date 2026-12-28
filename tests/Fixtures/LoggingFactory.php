@@ -16,4 +16,9 @@ final class LoggingFactory
 		return $this->logger;
 	}
 
+	public function getFormatter(): DummyFormatter
+	{
+		return new DummyFormatter();
+	}
+
 }

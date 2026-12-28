@@ -8,11 +8,13 @@ use Contributte\Tester\Toolkit;
 use Contributte\Tester\Utils\ContainerBuilder;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\MessageFormatter;
 use GuzzleHttp\Psr7\Response;
 use Nette\DI\Compiler;
 use Nette\DI\Definitions\Statement;
 use Nette\DI\InvalidConfigurationException;
 use Tester\Assert;
+use Tests\Fixtures\DummyFormatter;
 use Tests\Fixtures\LoggingFactory;
 use Tests\Fixtures\MemoryLogger;
 
@@ -32,6 +34,7 @@ function logRequest(array $config, ?string $preset = 'default'): array
 				'services' => [
 					'logger' => MemoryLogger::class,
 					'factory' => LoggingFactory::class,
+					'formatter' => DummyFormatter::class,
 				],
 			]);
 		})->build();
@@ -83,4 +86,20 @@ Toolkit::test(function (): void {
 			"~level' expects to be 'debug'\|'info'\|'notice'\|'warning'\|'error'\|'critical'\|'alert'\|'emergency', .+ given~"
 		);
 	}
+});
+
+// Formatter
+Toolkit::test(function (): void {
+	Assert::same('GET 200', logRequest(['formatter' => '{method} {code}'])[0][1]);
+	Assert::same('dummy', logRequest(['formatter' => DummyFormatter::class])[0][1]);
+	Assert::same('dummy', logRequest(['formatter' => new Statement(DummyFormatter::class)])[0][1]);
+	Assert::same('dummy', logRequest(['formatter' => '@formatter'])[0][1]);
+	Assert::same('dummy', logRequest(['formatter' => '@factory::getFormatter'])[0][1]);
+	Assert::same('dummy', logRequest(['formatter' => '@' . DummyFormatter::class])[0][1]);
+	Assert::same('dummy', logRequest(['formatter' => new Statement('@factory::getFormatter')])[0][1]);
+	Assert::same('GET 200', logRequest(['formatter' => new Statement(MessageFormatter::class, ['{method} {code}'])])[0][1]);
+	Assert::contains('"GET / HTTP/1.1" 200', logRequest([])[0][1]);
+
+	// Template with characters of reference to method
+	Assert::same('GET::200 @example.com', logRequest(['formatter' => '{method}::{code} @{host}'])[0][1]);
 });
