@@ -43,7 +43,7 @@ class GuzzleExtension extends CompilerExtension
 				'logger' => clone $expectService,
 			]),
 			'tracy' => Expect::bool(false),
-			'client' => Expect::array()->dynamic()->default([
+			'client' => Expect::type('array')->dynamic()->default([
 				'timeout' => 30,
 			]),
 		]);
