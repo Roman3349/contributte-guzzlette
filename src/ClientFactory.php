@@ -35,6 +35,8 @@ class ClientFactory
 	/** @var HandlerStack<callable(RequestInterface, array<array-key, mixed>): PromiseInterface<ResponseInterface, mixed>>|null */
 	private ?HandlerStack $handlerStack = null;
 
+	private ?GuzzleHandler $tracyHandler = null;
+
 	public function __construct(SnapshotStack $snapshotStack, bool $debug = false)
 	{
 		$this->snapshotStack = $snapshotStack;
@@ -143,12 +145,19 @@ class ClientFactory
 	{
 		$stack = $handlerStack ?? $this->handlerStack ?? HandlerStack::create();
 
+		// Stack may be shared by multiple clients
+		foreach ($this->stackFns as $fn) {
+			$stack->remove($fn);
+		}
+
 		foreach ($this->stackFns as $name => $fn) {
 			$stack->push($fn, $name);
 		}
 
 		if ($this->debug && !isset($this->stackFns['tracy'])) {
-			$stack->push(new GuzzleHandler($this->snapshotStack), 'tracy');
+			$this->tracyHandler ??= new GuzzleHandler($this->snapshotStack);
+			$stack->remove($this->tracyHandler);
+			$stack->push($this->tracyHandler, 'tracy');
 		}
 
 		$builder = new GuzzleBuilder($stack);

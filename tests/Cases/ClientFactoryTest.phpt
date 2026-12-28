@@ -9,10 +9,13 @@ use Contributte\Tester\Toolkit;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response;
+use Psr\Http\Message\RequestInterface;
 use Tester\Assert;
+use Tests\Fixtures\MemoryLogger;
 
 require_once __DIR__ . '/../bootstrap.php';
 
@@ -62,4 +65,76 @@ Toolkit::test(function (): void {
 	Assert::same(202, $factory->createClient(['handler' => new MockHandler([new Response(202)])])->request('GET', '/')->getStatusCode());
 	Assert::same(201, $factory->createClient()->request('GET', '/')->getStatusCode());
 	Assert::type(HandlerStack::class, (new ClientFactory(new SnapshotStack()))->createClient(['handler' => null])->getConfig('handler'));
+});
+
+// Middlewares are not duplicated in a shared stack
+Toolkit::test(function (): void {
+	foreach ([true, false] as $defaults) {
+		$logger = new MemoryLogger();
+		$snapshotStack = new SnapshotStack();
+		$factory = new ClientFactory($snapshotStack, true);
+		$factory->setLogger($logger);
+		$factory->setHandlerStack(HandlerStack::create(new MockHandler([new Response(200), new Response(200)])));
+
+		if ($defaults) {
+			$factory->withDefaults();
+		}
+
+		$first = $factory->createClient();
+		$second = $factory->createClient();
+		$first->request('GET', '/');
+		$second->request('GET', '/');
+
+		Assert::count(2, $snapshotStack->getSnapshots());
+		Assert::count($defaults ? 2 : 0, $logger->records);
+	}
+});
+
+// Middleware registered under multiple names is kept
+Toolkit::test(function (): void {
+	$calls = new ArrayObject();
+	$middleware = function (callable $handler) use ($calls): callable {
+		$calls->append(true);
+
+		return $handler;
+	};
+
+	(new ClientFactory(new SnapshotStack()))
+		->with($middleware, 'first')
+		->with($middleware, 'second')
+		->createClient(['handler' => new MockHandler([new Response(200)])])
+		->request('GET', '/');
+
+	Assert::count(2, $calls);
+});
+
+// Foreign middlewares of a shared stack are kept, stack may be shared by more factories
+Toolkit::test(function (): void {
+	$calls = new ArrayObject();
+	$stack = HandlerStack::create(new MockHandler([new Response(200), new Response(200)]));
+	$stack->push(Middleware::tap(function (RequestInterface $request) use ($calls): void {
+		$calls->append((string) $request->getUri());
+	}), 'foreign');
+	$snapshotStacks = [new SnapshotStack(), new SnapshotStack()];
+
+	foreach ($snapshotStacks as $snapshotStack) {
+		$client = (new ClientFactory($snapshotStack, true))->createClient(['handler' => $stack]);
+	}
+
+	$client->request('GET', '/foo');
+	$client->request('GET', '/bar');
+
+	Assert::same(['/foo', '/bar'], $calls->getArrayCopy());
+	Assert::count(2, $snapshotStacks[0]->getSnapshots());
+	Assert::count(2, $snapshotStacks[1]->getSnapshots());
+});
+
+// Requests are not collected without debug
+Toolkit::test(function (): void {
+	$snapshotStack = new SnapshotStack();
+	$factory = (new ClientFactory($snapshotStack))->withTracy();
+
+	$factory->createClient(['handler' => new MockHandler([new Response(200)])])->request('GET', '/');
+
+	Assert::count(0, $snapshotStack->getSnapshots());
 });
