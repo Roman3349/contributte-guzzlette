@@ -167,8 +167,10 @@ class ClientFactory
 	{
 		$handlerStack = null;
 
-		if (isset($config['handler']) && $config['handler'] instanceof HandlerStack) {
-			$handlerStack = $config['handler'];
+		if (isset($config['handler']) && is_callable($config['handler'])) {
+			$handlerStack = $config['handler'] instanceof HandlerStack
+				? $config['handler']
+				: HandlerStack::create($config['handler']);
 			unset($config['handler']);
 		}
 
