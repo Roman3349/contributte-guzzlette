@@ -72,6 +72,17 @@ class GuzzleBuilder
 	 */
 	public function build(array $options = []): Client
 	{
+		if (is_array($this->options['headers'] ?? null) && is_array($options['headers'] ?? null)) {
+			// Names of headers are case-insensitive
+			$overridden = array_change_key_case($options['headers']);
+			$defaults = array_filter(
+				$this->options['headers'],
+				static fn (int|string $name): bool => !array_key_exists(strtolower((string) $name), $overridden),
+				ARRAY_FILTER_USE_KEY,
+			);
+			$options['headers'] = array_merge($defaults, $options['headers']);
+		}
+
 		return new Client(array_merge(
 			$this->options,
 			$options,

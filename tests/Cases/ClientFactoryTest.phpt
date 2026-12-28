@@ -169,3 +169,35 @@ Toolkit::test(function (): void {
 
 	Assert::same([LogLevel::DEBUG], array_column($logger->records, 0));
 });
+
+// Headers of factory are merged with headers of client
+Toolkit::test(function (): void {
+	$factory = (new ClientFactory(new SnapshotStack()))->withUserAgent('Guzzlette/1.0');
+
+	$headers = $factory->createClient(['headers' => ['X-Foo' => 'bar']])->getConfig('headers');
+	Assert::same(['User-Agent' => 'Guzzlette/1.0', 'X-Foo' => 'bar'], $headers);
+
+	$headers = $factory->createClient(['headers' => ['user-agent' => 'Client/1.0']])->getConfig('headers');
+	Assert::same(['user-agent' => 'Client/1.0'], $headers);
+
+	// Without headers of client and without headers of factory
+	Assert::same(['User-Agent' => 'Guzzlette/1.0'], $factory->createClient()->getConfig('headers'));
+	Assert::same('bar', (new ClientFactory(new SnapshotStack()))->createClient(['headers' => ['X-Foo' => 'bar']])->getConfig('headers')['X-Foo']);
+});
+
+// Headers are sent once regardless of case of their names
+Toolkit::test(function (): void {
+	$handler = new MockHandler([new Response(200), new Response(200)]);
+	$factory = (new ClientFactory(new SnapshotStack()))->withHeaders(['accept' => 'text/html', 'X-Token' => 'factory', 'X-App' => 'foo']);
+	$client = $factory->createClient(['handler' => $handler, 'headers' => ['Accept' => 'application/json', 'x-token' => 'client']]);
+
+	$client->request('GET', 'http://example.com/');
+	$request = $handler->getLastRequest();
+	Assert::same(['application/json'], $request->getHeader('Accept'));
+	Assert::same(['client'], $request->getHeader('X-Token'));
+	Assert::same(['foo'], $request->getHeader('X-App'));
+
+	// Factory is not changed by headers of client
+	$factory->createClient(['handler' => $handler])->request('GET', 'http://example.com/');
+	Assert::same(['factory'], $handler->getLastRequest()->getHeader('X-Token'));
+});
