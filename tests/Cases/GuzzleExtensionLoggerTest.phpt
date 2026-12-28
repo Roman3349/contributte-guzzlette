@@ -1,0 +1,64 @@
+<?php declare(strict_types = 1);
+
+namespace Tests\Cases;
+
+use Contributte\Guzzlette\ClientFactory;
+use Contributte\Guzzlette\DI\GuzzleExtension;
+use Contributte\Tester\Toolkit;
+use Contributte\Tester\Utils\ContainerBuilder;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
+use Nette\DI\Compiler;
+use Nette\DI\Definitions\Statement;
+use Tester\Assert;
+use Tests\Fixtures\LoggingFactory;
+use Tests\Fixtures\MemoryLogger;
+
+require_once __DIR__ . '/../bootstrap.php';
+
+/**
+ * @param mixed[] $config
+ * @return array<array{mixed, string}>
+ */
+function logRequest(array $config, ?string $preset = 'default'): array
+{
+	$container = ContainerBuilder::of()
+		->withCompiler(function (Compiler $compiler) use ($config, $preset): void {
+			$compiler->addExtension('guzzle', new GuzzleExtension());
+			$compiler->addConfig([
+				'guzzle' => ['preset' => $preset, 'logger' => $config],
+				'services' => [
+					'logger' => MemoryLogger::class,
+					'factory' => LoggingFactory::class,
+				],
+			]);
+		})->build();
+
+	$container->getByType(ClientFactory::class)
+		->createClient(['handler' => HandlerStack::create(new MockHandler([new Response(200)]))])
+		->request('GET', 'http://example.com/');
+
+	return $container->getByType(MemoryLogger::class)->records;
+}
+
+// Existing service and result of its method are used as logger
+Toolkit::test(function (): void {
+	Assert::count(1, logRequest(['logger' => '@logger']));
+	Assert::count(1, logRequest(['logger' => '@factory::getLogger']));
+	Assert::count(1, logRequest(['logger' => '@' . MemoryLogger::class]));
+	Assert::count(1, logRequest(['logger' => new Statement('@factory::getLogger')]));
+});
+
+// Class name and statement create a new logger, registered one is not used
+Toolkit::test(function (): void {
+	Assert::same([], logRequest(['logger' => MemoryLogger::class]));
+	Assert::same([], logRequest(['logger' => new Statement(MemoryLogger::class)]));
+});
+
+// Registered logger is used by default, nothing is logged without preset
+Toolkit::test(function (): void {
+	Assert::count(1, logRequest([]));
+	Assert::same([], logRequest([], null));
+	Assert::same([], logRequest(['logger' => '@logger'], null));
+});

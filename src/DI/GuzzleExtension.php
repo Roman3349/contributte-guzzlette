@@ -78,7 +78,11 @@ class GuzzleExtension extends CompilerExtension
 		}
 
 		if ($config->logger->logger !== null) {
-			$factoryDef->addSetup('setLogger', [is_string($config->logger->logger) ? new Statement($config->logger->logger) : $config->logger->logger]);
+			$factoryDef->addSetup('setLogger', [
+				is_string($config->logger->logger) && (!str_starts_with($config->logger->logger, '@') || str_contains($config->logger->logger, '::'))
+					? new Statement($config->logger->logger)
+					: $config->logger->logger,
+			]);
 		}
 
 		$builder->addDefinition($this->prefix('client'))
