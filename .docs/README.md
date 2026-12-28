@@ -28,7 +28,7 @@ guzzle:
 	preset: default
 	app: MyApp/1.0
 	logger:
-		level: info
+		level: info # PSR-3 log level, debug by default
 		formatter: "[{method}] {uri} {code}"
 		# logger: @Psr\Log\LoggerInterface
 	client: # config for GuzzleHttp\Client

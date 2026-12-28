@@ -14,6 +14,7 @@ use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response;
 use Psr\Http\Message\RequestInterface;
+use Psr\Log\LogLevel;
 use Tester\Assert;
 use Tests\Fixtures\MemoryLogger;
 
@@ -137,4 +138,34 @@ Toolkit::test(function (): void {
 	$factory->createClient(['handler' => new MockHandler([new Response(200)])])->request('GET', '/');
 
 	Assert::count(0, $snapshotStack->getSnapshots());
+});
+
+// Level of default log middleware does not change the explicit one
+Toolkit::test(function (): void {
+	$levels = [
+		[static fn (ClientFactory $factory): ClientFactory => $factory->withDefaults(), LogLevel::WARNING],
+		[static fn (ClientFactory $factory): ClientFactory => $factory->withLog(), LogLevel::DEBUG],
+		[static fn (ClientFactory $factory): ClientFactory => $factory->withLog(level: LogLevel::NOTICE), LogLevel::NOTICE],
+		[static fn (ClientFactory $factory): ClientFactory => $factory->withDefaults()->withLog(level: LogLevel::NOTICE), LogLevel::NOTICE],
+	];
+
+	foreach ($levels as [$configure, $level]) {
+		$logger = new MemoryLogger();
+		$factory = new ClientFactory(new SnapshotStack());
+		$factory->setLogger($logger);
+		$factory->setLogLevel(LogLevel::WARNING);
+
+		$configure($factory)->createClient(['handler' => new MockHandler([new Response(200)])])->request('GET', '/');
+
+		Assert::same([$level], array_column($logger->records, 0));
+	}
+
+	// Default level and missing logger
+	$logger = new MemoryLogger();
+	$factory = new ClientFactory(new SnapshotStack());
+	$factory->withDefaults()->createClient(['handler' => new MockHandler([new Response(200)])])->request('GET', '/');
+	$factory->setLogger($logger);
+	$factory->withDefaults()->createClient(['handler' => new MockHandler([new Response(200)])])->request('GET', '/');
+
+	Assert::same([LogLevel::DEBUG], array_column($logger->records, 0));
 });

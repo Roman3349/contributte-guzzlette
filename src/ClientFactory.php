@@ -32,6 +32,9 @@ class ClientFactory
 
 	private ?MessageFormatterInterface $formatter = null;
 
+	/** @phpstan-var LogLevel::* */
+	private string $logLevel = LogLevel::DEBUG;
+
 	/** @var HandlerStack<callable(RequestInterface, array<array-key, mixed>): PromiseInterface<ResponseInterface, mixed>>|null */
 	private ?HandlerStack $handlerStack = null;
 
@@ -54,6 +57,16 @@ class ClientFactory
 	}
 
 	/**
+	 * Sets level of the default log middleware
+	 *
+	 * @phpstan-param LogLevel::* $logLevel
+	 */
+	public function setLogLevel(string $logLevel): void
+	{
+		$this->logLevel = $logLevel;
+	}
+
+	/**
 	 * @param HandlerStack<callable(RequestInterface, array<array-key, mixed>): PromiseInterface<ResponseInterface, mixed>> $handlerStack
 	 */
 	public function setHandlerStack(HandlerStack $handlerStack): void
@@ -63,7 +76,7 @@ class ClientFactory
 
 	public function withDefaults(): self
 	{
-		return $this->withTracy()->withLog();
+		return $this->withTracy()->withLog(null, null, $this->logLevel);
 	}
 
 	public function withTracy(): self

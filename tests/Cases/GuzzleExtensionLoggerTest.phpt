@@ -11,6 +11,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
 use Nette\DI\Compiler;
 use Nette\DI\Definitions\Statement;
+use Nette\DI\InvalidConfigurationException;
 use Tester\Assert;
 use Tests\Fixtures\LoggingFactory;
 use Tests\Fixtures\MemoryLogger;
@@ -61,4 +62,25 @@ Toolkit::test(function (): void {
 	Assert::count(1, logRequest([]));
 	Assert::same([], logRequest([], null));
 	Assert::same([], logRequest(['logger' => '@logger'], null));
+});
+
+// Level
+Toolkit::test(function (): void {
+	Assert::same('debug', logRequest([])[0][0]);
+	Assert::same('info', logRequest(['level' => 'info'])[0][0]);
+	Assert::same('error', logRequest(['level' => 'ERROR'])[0][0]);
+
+	foreach (['debug', 'info', 'notice', 'warning', 'error', 'critical', 'alert', 'emergency'] as $level) {
+		foreach ([$level, strtoupper($level), ucfirst($level)] as $configured) {
+			Assert::same([$level], array_column(logRequest(['level' => $configured]), 0));
+		}
+	}
+
+	foreach (['unknown', '', 200, null] as $level) {
+		Assert::exception(
+			fn () => logRequest(['level' => $level]),
+			InvalidConfigurationException::class,
+			"~level' expects to be 'debug'\|'info'\|'notice'\|'warning'\|'error'\|'critical'\|'alert'\|'emergency', .+ given~"
+		);
+	}
 });

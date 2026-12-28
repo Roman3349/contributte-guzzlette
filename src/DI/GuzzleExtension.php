@@ -35,7 +35,18 @@ class GuzzleExtension extends CompilerExtension
 			'preset' => Expect::anyOf(null, 'default')->default('default'),
 			'app' => Expect::string()->nullable()->default(null),
 			'logger' => Expect::structure([
-				'level' => Expect::string(LogLevel::INFO),
+				'level' => Expect::anyOf(
+					LogLevel::DEBUG,
+					LogLevel::INFO,
+					LogLevel::NOTICE,
+					LogLevel::WARNING,
+					LogLevel::ERROR,
+					LogLevel::CRITICAL,
+					LogLevel::ALERT,
+					LogLevel::EMERGENCY,
+				)
+					->default(LogLevel::DEBUG)
+					->before(static fn (mixed $level): mixed => is_string($level) ? strtolower($level) : $level),
 				'formatter' => Expect::anyOf(
 					clone $expectService,
 					Expect::string()->required(),
@@ -76,6 +87,8 @@ class GuzzleExtension extends CompilerExtension
 				$factoryDef->addSetup('setFormatter', [$config->logger->formatter]);
 			}
 		}
+
+		$factoryDef->addSetup('setLogLevel', [$config->logger->level]);
 
 		if ($config->logger->logger !== null) {
 			$factoryDef->addSetup('setLogger', [
