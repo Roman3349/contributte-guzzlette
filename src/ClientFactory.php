@@ -12,6 +12,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
+use WeakMap;
 
 class ClientFactory
 {
@@ -40,10 +41,14 @@ class ClientFactory
 
 	private ?GuzzleHandler $tracyHandler = null;
 
+	/** @var WeakMap<HandlerStack<callable(RequestInterface, array<array-key, mixed>): PromiseInterface<ResponseInterface, mixed>>, array<callable>> */
+	private WeakMap $pushedFns;
+
 	public function __construct(SnapshotStack $snapshotStack, bool $debug = false)
 	{
 		$this->snapshotStack = $snapshotStack;
 		$this->debug = $debug;
+		$this->pushedFns = new WeakMap();
 	}
 
 	public function setFormatter(MessageFormatterInterface $formatter): void
@@ -158,20 +163,22 @@ class ClientFactory
 	{
 		$stack = $handlerStack ?? $this->handlerStack ?? HandlerStack::create();
 
-		// Stack may be shared by multiple clients
-		foreach ($this->stackFns as $fn) {
+		$fns = $this->stackFns;
+
+		if ($this->debug && !isset($fns['tracy'])) {
+			$fns['tracy'] = $this->tracyHandler ??= new GuzzleHandler($this->snapshotStack);
+		}
+
+		// Stack may be shared by multiple clients, middlewares may have been replaced since the last use
+		foreach ([...$this->pushedFns[$stack] ?? [], ...array_values($fns)] as $fn) {
 			$stack->remove($fn);
 		}
 
-		foreach ($this->stackFns as $name => $fn) {
+		foreach ($fns as $name => $fn) {
 			$stack->push($fn, $name);
 		}
 
-		if ($this->debug && !isset($this->stackFns['tracy'])) {
-			$this->tracyHandler ??= new GuzzleHandler($this->snapshotStack);
-			$stack->remove($this->tracyHandler);
-			$stack->push($this->tracyHandler, 'tracy');
-		}
+		$this->pushedFns[$stack] = array_values($fns);
 
 		$builder = new GuzzleBuilder($stack);
 

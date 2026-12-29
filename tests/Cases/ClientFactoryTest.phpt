@@ -91,6 +91,21 @@ Toolkit::test(function (): void {
 	}
 });
 
+// Middleware replaced after creation of the first client is not called
+Toolkit::test(function (): void {
+	$loggers = [new MemoryLogger(), new MemoryLogger()];
+	$snapshotStack = new SnapshotStack();
+	$factory = new ClientFactory($snapshotStack, true);
+	$factory->setHandlerStack(HandlerStack::create(new MockHandler([new Response(200)])));
+
+	$factory->withLog($loggers[0])->createClient();
+	$factory->withTracy()->withLog($loggers[1])->createClient()->request('GET', '/');
+
+	Assert::count(1, $snapshotStack->getSnapshots());
+	Assert::count(0, $loggers[0]->records);
+	Assert::count(1, $loggers[1]->records);
+});
+
 // Middleware registered under multiple names is kept
 Toolkit::test(function (): void {
 	$calls = new ArrayObject();
@@ -107,6 +122,43 @@ Toolkit::test(function (): void {
 		->request('GET', '/');
 
 	Assert::count(2, $calls);
+});
+
+// Middlewares are called in order of their registration, also in a stack used repeatedly
+Toolkit::test(function (): void {
+	$calls = new ArrayObject();
+	$middleware = static fn (string $name): callable => Middleware::tap(function () use ($calls, $name): void {
+		$calls->append($name);
+	});
+
+	$factory = (new ClientFactory(new SnapshotStack()))
+		->with($middleware('auth'), 'auth')
+		->with($middleware('cache'), 'cache');
+	$stack = HandlerStack::create(new MockHandler([new Response(200), new Response(200), new Response(200)]));
+	$stack->push($middleware('foreign'), 'foreign');
+
+	foreach ([1, 2] as $ignored) {
+		$calls->exchangeArray([]);
+		$client = $factory->createClient(['handler' => $stack]);
+		$client->request('GET', '/');
+
+		// The first added middleware is the outermost one
+		Assert::same(['foreign', 'auth', 'cache'], $calls->getArrayCopy());
+	}
+
+	// Middleware may be removed by its name
+	$calls->exchangeArray([]);
+	$stack->remove('auth');
+	$client->request('GET', '/');
+	Assert::same(['foreign', 'cache'], $calls->getArrayCopy());
+});
+
+// Handler which cannot be called is ignored
+Toolkit::test(function (): void {
+	$factory = new ClientFactory(new SnapshotStack());
+	$factory->setHandlerStack(HandlerStack::create(new MockHandler([new Response(201)])));
+
+	Assert::same(201, $factory->createClient(['handler' => 'unknown'])->request('GET', '/')->getStatusCode());
 });
 
 // Foreign middlewares of a shared stack are kept, stack may be shared by more factories
