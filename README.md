@@ -2,7 +2,7 @@
 
 <p align=center>
   <a href="https://github.com/contributte/guzzlette/actions"><img src="https://badgen.net/github/checks/contributte/guzzlette/master?cache=300"></a>
-  <a href="https://coveralls.io/r/contributte/guzzlette"><img src="https://badgen.net/coveralls/c/github/contributte/guzzlette?cache=300"></a>
+  <a href="https://codecov.io/gh/contributte/guzzlette"><img src="https://badgen.net/codecov/c/github/contributte/guzzlette"></a>
   <a href="https://packagist.org/packages/contributte/guzzlette"><img src="https://badgen.net/packagist/dm/contributte/guzzlette"></a>
   <a href="https://packagist.org/packages/contributte/guzzlette"><img src="https://badgen.net/packagist/v/contributte/guzzlette"></a>
 </p>
